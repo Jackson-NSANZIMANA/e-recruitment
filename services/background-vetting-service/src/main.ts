@@ -26,9 +26,9 @@ import {
   bindHostAnnouncement,
   resolveHttpBindHost,
 } from '@usrp/shared-config';
-import { startHttpServer, type Route } from '@usrp/shared-http';
-import { makeAuthVerifier } from '@usrp/shared-auth';
-import { createBackgroundVettingService, createClearanceCertificateService, createClearancePrecheckService } from './index.js';
+import { startHttpServer } from '@usrp/shared-http';
+import { makeAuthVerifier, type AuthVerifier } from '@usrp/shared-auth';
+import { createBackgroundVettingService, createClearanceCertificateService, createClearancePrecheckService, type PrecheckClearanceCertificateService } from './index.js';
 import { clearancePrecheckRoute } from './adapters/http/clearance-precheck.controller.js';
 import { loadBackgroundVettingConfig, loadClearanceCertificateConfig } from './config.js';
 import { startApplicantSubmittedConsumer } from './adapters/events/applicant-submitted.consumer.js';
@@ -89,15 +89,17 @@ async function main(): Promise<void> {
   //                       (ADR-048 §2.3). The applicant gives the number after
   //                       submitting, so nothing runs on applicant.submitted.
   let consuming = 'none (in-memory bus)';
-  const routes: Route[] = [];
+  // The citizen's certificate check BEFORE submitting (the wizard), served only in the Irembo certificate
+  // mode. Service-internal: SYSTEM tokens only, verified with the issuer public key; it records nothing.
+  let precheck: { readonly service: PrecheckClearanceCertificateService; readonly verify: AuthVerifier } | null = null;
   if (config.mode === 'IREMBO_CERTIFICATE') {
     const clearanceConfig = loadClearanceCertificateConfig();
     const clearance = createClearanceCertificateService(clearanceConfig, bus);
-    // The citizen's check BEFORE submitting (the wizard). Service-internal: SYSTEM tokens only,
-    // verified with the issuer public key; it records nothing (precheck-clearance-certificate.service.ts).
     const auth = loadAuthVerifyConfig();
-    const verify = makeAuthVerifier({ publicKeyPem: auth.authPublicKeyPem, issuer: auth.jwtIssuer, audience: auth.jwtAudience });
-    routes.push(clearancePrecheckRoute(createClearancePrecheckService(clearanceConfig), verify));
+    precheck = {
+      service: createClearancePrecheckService(clearanceConfig),
+      verify: makeAuthVerifier({ publicKeyPem: auth.authPublicKeyPem, issuer: auth.jwtIssuer, audience: auth.jwtAudience }),
+    };
     // A registry outage longer than the retry budget ends in a HUMAN, not in a
     // PENDING row nobody looks at (evaluation D2).
     deadLetterObserver = clearanceDeadLetterObserver(clearance);
@@ -129,7 +131,7 @@ async function main(): Promise<void> {
     host: bindHost,
     // Verdicts come ONLY off the event backbone. The one business route is the citizen's
     // pre-submission certificate check (IREMBO_CERTIFICATE mode), which decides and records nothing.
-    routes,
+    routes: [...(precheck === null ? [] : [clearancePrecheckRoute(precheck.service, precheck.verify)])],
     // This service backs no datastore: readiness is the liveness of the
     // process with its consumer subscribed (done above before we serve). RIB
     // reachability is deliberately NOT gated here — a transient RIB outage
