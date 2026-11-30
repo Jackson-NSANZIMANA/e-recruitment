@@ -18,7 +18,7 @@ Everything here is the sandbox (ADR-047): production code with simulated registr
 
 | Step | Where | What you see |
 |---|---|---|
-| Application filed | Applicant portal, after **Submit application** | A green panel: **"SUBMITTED — application filed"**, with links to **Open my exam QR code** and to the documents page |
+| Application filed | Applicant portal, after **Submit application** | A green panel: **"Application received"**, the **application code** (e.g. `RDF-00042`), **What happens next**, and links to **Open my exam QR code** and **My documents** |
 | Eligibility confirmed | Applicant portal → **My exam QR code** | **"Your exam QR code is ready"**: the QR, application code, venue, date, reporting hour, *valid until*, with **Download QR code (PNG)** and **Print** |
 | Invitation sent | The applicant's phone | An SMS invitation naming the venue and the date |
 | Eligibility confirmed in person | Field station → **Gate** | The screening officer scans the QR and types the ID number from the card; a green **ADMITTED** |
@@ -74,6 +74,63 @@ When it finishes, `pnpm sandbox:full --status` should show every unit `✓ ready
 | Field station | `http://localhost:4932` |
 
 On the network, each device trusts the sandbox CA once (`http://<lan-ip>:4930/usrp-sandbox-ca.crt`, compare the printed fingerprint).
+
+## 2a. From a fresh machine or a complete restart
+
+**What you need:**
+- **Node 24** (both repos pin `>=24`; the frontend `<25`);
+- **pnpm 9.15** (`corepack enable`; the version comes from `packageManager`);
+- **Docker** with Compose v2, its daemon running;
+- **git**, plus `openssl` (for `--lan`) and `jq` (for this guide's commands);
+- about 8 GB of RAM.
+
+**1. Stop the old sandbox, if one exists.** Run this in the old backend checkout, **before** deleting or moving it: the sandbox only stops processes started from its own folder.
+
+```bash
+pnpm sandbox:full --down
+```
+
+**2. Clone both repositories side by side.** `sandbox:full` finds the frontend at `../e-recruitment-ui`.
+
+```bash
+git clone https://github.com/Jackson-NSANZIMANA/e-recruitment.git
+```
+
+```bash
+git clone https://github.com/Jackson-NSANZIMANA/e-recruitment-ui.git
+```
+
+Both stay on `main`. To test changes that are not merged yet, check out the same branch in **both**.
+
+**3. Empty the old sandbox data.** Docker keeps the database across clones, and an old database keeps its old campaigns: policy versions never change once published. From `e-recruitment`, start Postgres alone:
+
+```bash
+docker compose -f infrastructure/docker/docker-compose.tier1.yml up -d --wait postgres
+```
+
+Then look at what would go, and remove it:
+
+```bash
+pnpm sandbox:clean
+```
+
+```bash
+pnpm sandbox:clean --yes
+```
+
+"database usrp_sandbox does not exist" means there is nothing to clean: carry on.
+
+**4. Start.** Section 2 has both variants. The first start installs dependencies, builds both repos and builds MinIO from source, so allow 10–20 minutes. Later starts reuse all of it.
+
+**5. Real SMS and real people (optional, never in git):**
+- `~/.config/usrp/twilio.env` (`chmod 600`) with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` and `TWILIO_TO` (your number(s), comma-separated);
+- a persona folder outside every repository, holding each person's identity capture and a `consent.json` that names them (section 4).
+
+Check the Twilio pair before starting; `200` means it works:
+
+```bash
+( set -a; . ~/.config/usrp/twilio.env; set +a; curl -s -o /dev/null -w '%{http_code}\n' -u "$TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN" "https://api.twilio.com/2010-04-01/Accounts/$TWILIO_ACCOUNT_SID.json" )
+```
 
 ---
 
@@ -155,7 +212,7 @@ jq -r 'select(.destinationMasked=="***45") | .body' .sandbox/sms/inbox.jsonl | t
 4. **Declaration:** read it, check the identity block (as recorded by NIDA, read-only), then **I agree**.
 5. **Review your application**, then **Submit application**.
 
-**The confirmation:** a green **"SUBMITTED — application filed"** panel, with **Open my exam QR code**, a link to the documents page, and the upload panel. The application is filed; the checks now run on their own.
+**The confirmation:** a green **"Application received"** panel. It gives *"Your application code is RDF-00042. Keep it…"* and **What happens next**: the checks, the documents or certificate number, then the QR and the SMS. Below it are **Open my exam QR code**, **My documents** and the upload panel. Submitting the same application again shows **"Application already received"**, with the same code. The application is filed; the checks now run on their own.
 
 ### 5.3 Documents and the certificate number
 
@@ -291,7 +348,7 @@ grep -h 'sms_' .sandbox/logs/*.log | tail -5
 - [ ] `pnpm sandbox:full --status`: every unit `✓ ready`; campaigns staged today
 - [ ] Persona chosen from `.sandbox/personas/` (or a consented real identity meeting section 4)
 - [ ] Signed in: ID number and date of birth, phone, code
-- [ ] Applied: campaign, category, NESA index, declaration, **Submit application**: **"SUBMITTED — application filed"**
+- [ ] Applied: campaign, category, NESA index, declaration, **Submit application**: **"Application received"**, with the application code written down
 - [ ] RDF/RCS: certificate number sent, state is verified or "an officer will read"
 - [ ] `where-is-my-qr.sql` shows **QR issued** for the processing code
 - [ ] Portal: **"Your exam QR code is ready"**, downloaded or printed; SMS invitation received
