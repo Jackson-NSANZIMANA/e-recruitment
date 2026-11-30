@@ -18,6 +18,8 @@ import { PgClearanceVerificationRepository } from './adapters/clearance-verifica
 import { IremboCertificateGateway } from './adapters/irembo-certificate.gateway.js';
 import { HttpIremboCertificateTransport } from './adapters/irembo-certificate.transport.js';
 import { VerifyClearanceCertificateService } from './application/verify-clearance-certificate.service.js';
+import { PrecheckClearanceCertificateService } from './application/precheck-clearance-certificate.service.js';
+import { PgCampaignClearancePolicyReader } from './adapters/campaign-clearance-policy.pg-reader.js';
 
 export interface BackgroundVettingService {
   readonly criminalClearance: VerifyCriminalClearanceService;
@@ -41,6 +43,18 @@ export function createBackgroundVettingService(
  * Assemble the Irembo certificate use case (ADR-048 §2.3). Separate from the
  * RIB path so the RIB_HASH mode stays database-free.
  */
+/** The Irembo check before submission: the same rules, the same identity read and registry, records nothing. */
+export function createClearancePrecheckService(config: ClearanceCertificateConfig): PrecheckClearanceCertificateService {
+  return new PrecheckClearanceCertificateService({
+    gateway: new IremboCertificateGateway({
+      transport: new HttpIremboCertificateTransport({ baseUrl: config.baseUrl, clientToken: config.clientToken, timeoutMs: config.timeoutMs }),
+    }),
+    identityReader: new PgApplicantIdentityReader(config.encryptionKey),
+    campaignReader: new PgCampaignClearancePolicyReader(),
+    policy: { allowedTypes: config.allowedTypes, noRecordTypes: config.noRecordTypes, validityDays: config.validityDays },
+  });
+}
+
 export function createClearanceCertificateService(
   config: ClearanceCertificateConfig,
   eventBus: EventBus,
@@ -98,3 +112,8 @@ export type {
   VerifyCriminalClearanceCommand,
   VerifyCriminalClearanceOutcome,
 } from './application/verify-criminal-clearance.service.js';
+export { PrecheckClearanceCertificateService, kigaliToday } from './application/precheck-clearance-certificate.service.js';
+export type { PrecheckClearanceCommand, PrecheckClearanceOutcome, PrecheckClearanceDeps } from './application/precheck-clearance-certificate.service.js';
+export { CLEARANCE_PRECHECK_PATH, clearancePrecheckRoute, mapPrecheckOutcome } from './adapters/http/clearance-precheck.controller.js';
+export { PgCampaignClearancePolicyReader, CampaignPolicyReadError, readClearanceValues } from './adapters/campaign-clearance-policy.pg-reader.js';
+export type { CampaignClearancePolicyReader, CampaignClearanceValues, OpenCampaignClearance } from './ports/campaign-clearance-policy.reader.js';

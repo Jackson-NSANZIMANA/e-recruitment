@@ -1257,6 +1257,117 @@ paths:
         '422':
           description: The number is not in the observed shape
 
+  /edge/v1/me/precheck/education:
+    post:
+      operationId: precheckMyEducation
+      summary: |
+        Check my NESA examination index BEFORE submitting. The subject is the
+        applicant session. The authoritative rules run (the results are bound
+        to my NIDA identity first, then publication, review, the category and
+        campaign requirements) and NOTHING is recorded: the academic status is
+        still written only by the check after submission. NOT_MATCHED covers
+        both an unknown index and someone else's, so the check is no existence
+        oracle. The index is never echoed. Not retried by this tier.
+      tags: [citizen]
+      x-usrp-session: applicant
+      x-usrp-csrf: true
+      x-usrp-retry-on-g2g: false
+      x-usrp-outcomes: { 409: [CAMPAIGN_NOT_OPEN, NOT_APPLICABLE], 503: [NESA_UNAVAILABLE, UPSTREAM_UNAVAILABLE] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [campaignCode, category, nesaIndexNumber]
+              additionalProperties: false
+              properties:
+                campaignCode:
+                  type: string
+                  maxLength: 64
+                category:
+                  type: string
+                nesaIndexNumber:
+                  type: string
+                  maxLength: 64
+      responses:
+        '200':
+          description: An answer the citizen can act on
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                additionalProperties: false
+                properties:
+                  outcome:
+                    type: string
+                    enum: [PASSED, REVIEW_REQUIRED, RESULTS_NOT_PUBLISHED, NOT_MATCHED, REQUIREMENT_NOT_MET]
+        '401':
+          description: Unauthorized
+        '409':
+          description: The campaign is not open for the category, or the category is not on the NESA path
+        '429':
+          description: Too many checks for this session
+        '503':
+          description: NESA, or the check itself, could not be reached (never an answer about the citizen)
+
+  /edge/v1/me/precheck/clearance:
+    post:
+      operationId: precheckMyClearance
+      summary: |
+        Check my Irembo criminal-record certificate BEFORE submitting (ADR-048
+        section 2.3). The subject is the applicant session. The authoritative
+        checks run (in force, bound to my identity, an accepted type, issued
+        within the campaign's validity window) and NOTHING is recorded: after
+        submission the number is attached and verified again, which is the
+        record. NOT_MATCHED covers both an unknown certificate and someone
+        else's. The number is never echoed. Not retried by this tier.
+      tags: [citizen]
+      x-usrp-session: applicant
+      x-usrp-csrf: true
+      x-usrp-retry-on-g2g: false
+      x-usrp-outcomes: { 409: [CAMPAIGN_NOT_OPEN, NOT_APPLICABLE], 503: [IREMBO_UNAVAILABLE, UPSTREAM_UNAVAILABLE] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [campaignCode, category, clearanceCertificateNumber]
+              additionalProperties: false
+              properties:
+                campaignCode:
+                  type: string
+                  maxLength: 64
+                category:
+                  type: string
+                clearanceCertificateNumber:
+                  type: string
+                  maxLength: 64
+                  description: A letter, 12 digits and 4 letters or digits; spaces and hyphens are ignored.
+      responses:
+        '200':
+          description: An answer the citizen can act on
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                additionalProperties: false
+                properties:
+                  outcome:
+                    type: string
+                    enum: [VERIFIED, VERIFIED_CONTENT_REVIEW, REVIEW_REQUIRED, MALFORMED, NOT_MATCHED, NOT_VALID, WRONG_TYPE, EXPIRED]
+        '401':
+          description: Unauthorized
+        '409':
+          description: The campaign is not open for the category
+        '429':
+          description: Too many checks for this session
+        '503':
+          description: Irembo, or the check itself, could not be reached (never an answer about the citizen)
+
   /edge/v1/me/erasure-request:
     get:
       operationId: getMyErasureRequest

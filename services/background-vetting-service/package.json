@@ -24,6 +24,7 @@
     "selfcheck:clearance": "tsx selfcheck/verify-clearance-slice.ts"
   },
   "dependencies": {
+    "@usrp/shared-auth": "workspace:*",
     "@usrp/shared-config": "workspace:*",
     "@usrp/shared-database": "workspace:*",
     "@usrp/shared-events": "workspace:*",

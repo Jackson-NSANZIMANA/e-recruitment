@@ -314,6 +314,9 @@ function serviceEnv(s: Secrets): Record<string, string> {
     IDENTITY_CLIENT_ID: SANDBOX_CLIENT_ID,
     IAM_BASE_URL: local(4911),
     APPLICATION_SERVICE_BASE_URL: local(4906),
+    // The apply wizard's NESA and Irembo checks before submission (identity-service asks these two).
+    ELIGIBILITY_SERVICE_BASE_URL: local(4902),
+    BACKGROUND_VETTING_SERVICE_BASE_URL: local(4905),
     SCHEDULING_SERVICE_BASE_URL: local(4907),
     IDENTITY_SERVICE_BASE_URL: local(4901),
     FIELD_SYNC_SERVICE_BASE_URL: local(4909),
@@ -334,7 +337,7 @@ function serviceEnv(s: Secrets): Record<string, string> {
     CLEARANCE_CONTENT_REVIEW_ADMITS_TO_EXAM: 'true',
     BIOMETRIC_MODE_RDF: 'SHADOW',
     SMS_CAP_STATE_FILE: join(STATE, 'sms', 'daily-cap.log'),
-    CORS_ORIGINS: 'http://localhost:4930,http://localhost:4931,http://localhost:4932',
+    CORS_ORIGINS: 'http://localhost:4930,http://officer.localhost:4931,http://station.localhost:4932',
   });
   if (FORENSICS) {
     Object.assign(env, {

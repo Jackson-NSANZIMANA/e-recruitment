@@ -70,8 +70,8 @@ When it finishes, `pnpm sandbox:full --status` should show every unit `✓ ready
 | App | Address |
 |---|---|
 | Applicant portal | `http://localhost:4930`, or `https://<lan-ip>:4930` |
-| Officer console | `http://localhost:4931` |
-| Field station | `http://localhost:4932` |
+| Officer console | `http://officer.localhost:4931` |
+| Field station | `http://station.localhost:4932` |
 
 On the network, each device trusts the sandbox CA once (`http://<lan-ip>:4930/usrp-sandbox-ca.crt`, compare the printed fingerprint).
 

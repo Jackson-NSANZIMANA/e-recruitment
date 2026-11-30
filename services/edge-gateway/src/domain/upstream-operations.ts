@@ -67,6 +67,10 @@ export const UPSTREAM = Object.freeze({
   myWithdraw: op('myWithdraw', 'identity', 'POST', '/v1/applicants/me/applications/withdraw', 'applicant-opaque'),
   // ADR-048 §2.3: the citizen gives the number of their Irembo criminal-record certificate.
   myClearanceCertificate: op('myClearanceCertificate', 'identity', 'POST', '/v1/applicants/me/applications/clearance-certificate', 'applicant-opaque'),
+  // The apply wizard's checks BEFORE submission: identity-service derives the subject and asks
+  // eligibility-service (NESA) or background-vetting-service (Irembo) under its own system token.
+  myPrecheckEducation: op('myPrecheckEducation', 'identity', 'POST', '/v1/applicants/me/precheck/education', 'applicant-opaque'),
+  myPrecheckClearance: op('myPrecheckClearance', 'identity', 'POST', '/v1/applicants/me/precheck/clearance', 'applicant-opaque'),
   // The citizen document door (BUILD-002): identity-service authenticates the
   // opaque session, derives the subject, and forwards to document-forensics
   // under its OWN system token. The edge never talks to forensics.

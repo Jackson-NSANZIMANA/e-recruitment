@@ -31,7 +31,7 @@ import {
   createApplicantAuthService,
   createErasureRequestService,
 } from './index.js';
-import { loadApplicantPortalConfig, loadDocumentUploadConfig, loadIdentityConfig } from './config.js';
+import { loadApplicantPortalConfig, loadDocumentUploadConfig, loadIdentityConfig, loadPrecheckConfig } from './config.js';
 import { verifyIdentityRoute } from './adapters/http/verify-identity.controller.js';
 import { erasureRoute } from './adapters/http/erasure.controller.js';
 import { applicantAuthRoutes } from './adapters/http/applicant-auth.controller.js';
@@ -40,6 +40,8 @@ import { PgOwnIdentityReader } from './adapters/own-identity.pg-reader.js';
 import { erasureRequestRoutes } from './adapters/http/erasure-request.controller.js';
 import { createSmsChannel } from '@usrp/shared-sms';
 import { HttpApplicationsGateway } from './adapters/applications.http-gateway.js';
+import { HttpPrecheckGateway } from './adapters/precheck.http-gateway.js';
+import { applicantPrecheckRoutes } from './adapters/http/applicant-precheck.controller.js';
 import { HttpGateAdmissionGateway } from './adapters/gate-admission.http-gateway.js';
 import { gateAdmissionRoutes } from './adapters/http/gate-admission.controller.js';
 import { HttpDocumentUploadGateway } from './adapters/document-upload.http-gateway.js';
@@ -113,6 +115,19 @@ async function main(): Promise<void> {
     clientSecret: portal.clientSecret,
   });
 
+  // The wizard's NESA and Irembo checks before submission (both record nothing).
+  const precheckConfig = loadPrecheckConfig();
+  const precheckGateway =
+    precheckConfig.eligibilityBaseUrl === null || precheckConfig.vettingBaseUrl === null
+      ? null
+      : new HttpPrecheckGateway({
+          iamBaseUrl: portal.iamBaseUrl,
+          eligibilityBaseUrl: precheckConfig.eligibilityBaseUrl,
+          vettingBaseUrl: precheckConfig.vettingBaseUrl,
+          clientId: portal.clientId,
+          clientSecret: portal.clientSecret,
+        });
+
   const uploadConfig = loadDocumentUploadConfig();
   const documentGateway =
     uploadConfig.forensicsBaseUrl === null
@@ -149,6 +164,8 @@ async function main(): Promise<void> {
       ...applicantAuthRoutes(applicantAuth, applicationsGateway),
       // ADR-049: the citizen's own verified identity (allowlisted), for the apply-wizard pre-fill.
       ...ownIdentityRoutes(applicantAuth, new PgOwnIdentityReader(config.security.encryptionKey)),
+      // The apply wizard's checks before submission (session-authenticated bridge, records nothing).
+      ...applicantPrecheckRoutes(applicantAuth, precheckGateway),
       // BUILD-002: the citizen's document door (session-authenticated bridge).
       ...applicantDocumentRoutes(applicantAuth, documentGateway, uploadConfig),
       // ADR-020: citizen erasure-request intake + officer/DPO queue routes

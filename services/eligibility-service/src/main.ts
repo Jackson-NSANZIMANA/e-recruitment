@@ -24,6 +24,7 @@ import { createEligibilityService } from './index.js';
 import { loadEligibilityConfig } from './config.js';
 import { ageEligibilityRoute } from './adapters/http/eligibility.controller.js';
 import { educationCheckRoute } from './adapters/http/education.controller.js';
+import { educationPrecheckRoute } from './adapters/http/education-precheck.controller.js';
 import { degreeCheckRoute } from './adapters/http/degree.controller.js';
 import { startApplicantSubmittedConsumer } from './adapters/events/applicant-submitted.consumer.js';
 import { startAcademicVettingConsumer } from './adapters/events/academic-vetting.consumer.js';
@@ -89,6 +90,7 @@ async function main(): Promise<void> {
     routes: [
       ageEligibilityRoute(services.age, verify),
       educationCheckRoute(services.education, verify),
+      educationPrecheckRoute(services.educationPrecheck, verify),
       degreeCheckRoute(services.degree, verify),
     ],
     readiness: async (): Promise<boolean> => {

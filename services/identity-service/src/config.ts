@@ -9,6 +9,7 @@
 // ══════════════════════════════════════════════════════════════════
 
 import {
+  EnvValidationError,
   integer,
   loadAuthVerifyConfig,
   loadDatabaseConfig,
@@ -90,6 +91,37 @@ export function loadApplicantPortalConfig(source: EnvSource = process.env): Appl
     clientId: env.IDENTITY_CLIENT_ID,
     clientSecret: env.IDENTITY_CLIENT_SECRET,
   };
+}
+
+/**
+ * The wizard's checks BEFORE submission: the NESA index (eligibility-service) and
+ * the Irembo certificate (background-vetting-service). OPTIONAL, like the document
+ * door: without both URLs the two routes answer 503 PRECHECK_UNAVAILABLE and the
+ * wizard tells the citizen it could not check now; the checks after submission
+ * still run. In production both are required, so a missing URL fails the boot
+ * instead of quietly switching the checks off.
+ */
+export interface PrecheckConfig {
+  readonly eligibilityBaseUrl: string | null;
+  readonly vettingBaseUrl: string | null;
+}
+
+export function loadPrecheckConfig(source: EnvSource = process.env): PrecheckConfig {
+  const env = loadEnv(
+    {
+      ELIGIBILITY_SERVICE_BASE_URL: optional(url({ protocols: ['http', 'https'] })),
+      BACKGROUND_VETTING_SERVICE_BASE_URL: optional(url({ protocols: ['http', 'https'] })),
+    },
+    source,
+  );
+  const eligibilityBaseUrl = env.ELIGIBILITY_SERVICE_BASE_URL ?? null;
+  const vettingBaseUrl = env.BACKGROUND_VETTING_SERVICE_BASE_URL ?? null;
+  if (source['NODE_ENV'] === 'production' && (eligibilityBaseUrl === null || vettingBaseUrl === null)) {
+    throw new EnvValidationError([
+      'ELIGIBILITY_SERVICE_BASE_URL and BACKGROUND_VETTING_SERVICE_BASE_URL are required in production: without them the apply wizard cannot check a NESA index or an Irembo certificate before submission.',
+    ]);
+  }
+  return { eligibilityBaseUrl, vettingBaseUrl };
 }
 
 /**
