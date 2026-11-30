@@ -5,6 +5,7 @@
 //
 //   • an open campaign with a v2 clearance block → its values;
 //   • an open campaign with no clearance block → OPEN, values null (configured policy governs);
+//   • certificateRequired follows the campaign's requiredDocumentTypes;
 //   • the wrong category, a closed window, an unknown code → NOT_OPEN.
 // ══════════════════════════════════════════════════════════════════
 
@@ -90,8 +91,10 @@ async function main(): Promise<void> {
   try {
     const v2 = await reader.findOpenCampaignClearance('PRECHECK-V2', 'GENERAL_ENLISTMENT');
     check('an open v2 campaign answers its printed clearance values', v2.kind === 'OPEN' && JSON.stringify(v2.values) === JSON.stringify(CLEARANCE), JSON.stringify(v2));
+    check('a campaign whose list carries NON_CONVICTION_CERTIFICATE asks for a certificate', v2.kind === 'OPEN' && v2.certificateRequired);
     const v1 = await reader.findOpenCampaignClearance('PRECHECK-V1', 'GENERAL_ENLISTMENT');
     check('an open campaign without a clearance block is OPEN with no values (the configured policy governs)', v1.kind === 'OPEN' && v1.values === null, JSON.stringify(v1));
+    check('a campaign whose list leaves it out asks for no certificate (the agency record check)', v1.kind === 'OPEN' && !v1.certificateRequired);
     check('another category of the same campaign is NOT_OPEN', (await reader.findOpenCampaignClearance('PRECHECK-V2', 'CADET_OFFICER')).kind === 'NOT_OPEN');
     check('a closed registration window is NOT_OPEN', (await reader.findOpenCampaignClearance('PRECHECK-CLOSED', 'GENERAL_ENLISTMENT')).kind === 'NOT_OPEN');
     check('an unknown code is NOT_OPEN', (await reader.findOpenCampaignClearance('NO-SUCH-CODE', 'GENERAL_ENLISTMENT')).kind === 'NOT_OPEN');

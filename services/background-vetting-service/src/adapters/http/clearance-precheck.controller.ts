@@ -47,12 +47,14 @@ export function clearancePrecheckRoute(service: PrecheckClearanceCertificateServ
       if (typeof category !== 'string' || !CATEGORY_TO_AGENCY.has(category)) {
         throw new HttpError(400, 'INVALID_CATEGORY', 'Field "category" must be a known application category.');
       }
-      if (typeof clearanceCertificateNumber !== 'string' || clearanceCertificateNumber.length === 0 || clearanceCertificateNumber.length > 64) {
-        throw new HttpError(400, 'INVALID_REQUEST', 'Field "clearanceCertificateNumber" must be a string of 1-64 characters.');
+      // Absent or null: the citizen asks only whether a certificate is required here.
+      const number = clearanceCertificateNumber === undefined || clearanceCertificateNumber === null ? null : clearanceCertificateNumber;
+      if (number !== null && (typeof number !== 'string' || number.length === 0 || number.length > 64)) {
+        throw new HttpError(400, 'INVALID_REQUEST', 'Field "clearanceCertificateNumber" must be a string of 1-64 characters, or absent.');
       }
       let outcome: PrecheckClearanceOutcome;
       try {
-        outcome = await service.precheck({ applicantId, campaignCode, category: category as ApplicationCategory, clearanceCertificateNumber });
+        outcome = await service.precheck({ applicantId, campaignCode, category: category as ApplicationCategory, clearanceCertificateNumber: number });
       } catch (err) {
         if (err instanceof ClearanceRegistryUnavailableError) {
           throw new HttpError(503, 'IREMBO_UNAVAILABLE', 'The Irembo certificate registry is temporarily unavailable.', { cause: err });
@@ -70,6 +72,8 @@ export function clearancePrecheckRoute(service: PrecheckClearanceCertificateServ
 /** PURE. Every answer the citizen can act on is a 200 with a closed outcome; the rest are refusals. */
 export function mapPrecheckOutcome(outcome: PrecheckClearanceOutcome): HttpResult {
   switch (outcome.kind) {
+    case 'REQUIRED':
+    case 'NOT_REQUIRED':
     case 'VERIFIED':
     case 'VERIFIED_CONTENT_REVIEW':
     case 'REVIEW_REQUIRED':

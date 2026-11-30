@@ -17,7 +17,7 @@ export const EDUCATION_PRECHECK_OUTCOMES = ['PASSED', 'REVIEW_REQUIRED', 'RESULT
 export type EducationPrecheckOutcome = (typeof EDUCATION_PRECHECK_OUTCOMES)[number];
 
 /** What the Irembo check can answer the citizen (background-vetting-service precheck-clearance-certificate). */
-export const CLEARANCE_PRECHECK_OUTCOMES = ['VERIFIED', 'VERIFIED_CONTENT_REVIEW', 'REVIEW_REQUIRED', 'MALFORMED', 'NOT_MATCHED', 'NOT_VALID', 'WRONG_TYPE', 'EXPIRED'] as const;
+export const CLEARANCE_PRECHECK_OUTCOMES = ['REQUIRED', 'NOT_REQUIRED', 'VERIFIED', 'VERIFIED_CONTENT_REVIEW', 'REVIEW_REQUIRED', 'MALFORMED', 'NOT_MATCHED', 'NOT_VALID', 'WRONG_TYPE', 'EXPIRED'] as const;
 export type ClearancePrecheckOutcome = (typeof CLEARANCE_PRECHECK_OUTCOMES)[number];
 
 export type PrecheckResult<O extends string> =
@@ -38,5 +38,6 @@ export interface PrecheckInput {
 export interface PrecheckGateway {
   /** Infrastructure faults (unreachable service, token failure, contract break) THROW UpstreamUnavailableError. */
   education(input: PrecheckInput & { readonly nesaIndexNumber: string }): Promise<PrecheckResult<EducationPrecheckOutcome>>;
-  clearance(input: PrecheckInput & { readonly clearanceCertificateNumber: string }): Promise<PrecheckResult<ClearancePrecheckOutcome>>;
+  /** clearanceCertificateNumber null: asks only whether a certificate is required (REQUIRED / NOT_REQUIRED). */
+  clearance(input: PrecheckInput & { readonly clearanceCertificateNumber: string | null }): Promise<PrecheckResult<ClearancePrecheckOutcome>>;
 }

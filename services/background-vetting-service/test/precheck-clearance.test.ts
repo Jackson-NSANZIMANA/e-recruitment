@@ -13,6 +13,7 @@ import {
   mapIremboCertificate,
   mapPrecheckOutcome,
   readClearanceValues,
+  certificateRequired,
   type ApplicantIdentityReader,
   type CampaignClearancePolicyReader,
   type ClearancePolicy,
@@ -40,7 +41,7 @@ const numberOf = (persona: string): string => pop.persona(persona).certificates[
 interface Calls { campaign: number }
 
 async function withService(
-  run: (check: (persona: string | null, number: string, opts?: { campaign?: OpenCampaignClearance; status?: 'VERIFIED' | 'PENDING' }) => Promise<PrecheckClearanceOutcome>, calls: Calls) => Promise<void>,
+  run: (check: (persona: string | null, number: string | null, opts?: { campaign?: OpenCampaignClearance; status?: 'VERIFIED' | 'PENDING' }) => Promise<PrecheckClearanceOutcome>, calls: Calls) => Promise<void>,
 ): Promise<void> {
   const server = await createSandboxServer({
     world: { population: pop, overlay: null, overlays: new Map(), live: null, now: () => new Date(), log: silentLog, clientTokens: new Set([DEV_G2G_CLIENT_TOKEN]) },
@@ -51,7 +52,7 @@ async function withService(
     const gateway = new IremboCertificateGateway({ transport: new HttpIremboCertificateTransport({ baseUrl: server.url, clientToken: DEV_G2G_CLIENT_TOKEN, timeoutMs: 2_000 }), env: { NODE_ENV: 'development' } });
     await run(async (persona, number, opts = {}) => {
       const campaignReader: CampaignClearancePolicyReader = {
-        findOpenCampaignClearance: async () => { calls.campaign += 1; return opts.campaign ?? { kind: 'OPEN', values: null }; },
+        findOpenCampaignClearance: async () => { calls.campaign += 1; return opts.campaign ?? { kind: 'OPEN', certificateRequired: true, values: null }; },
       };
       const service = new PrecheckClearanceCertificateService({ gateway, identityReader: readerFor(persona, opts.status), campaignReader, policy: CONFIGURED, clock: () => REFERENCE });
       return service.precheck({ applicantId: APPLICANT, campaignCode: 'RDF-2026-A', category: 'GENERAL_ENLISTMENT', clearanceCertificateNumber: number });
@@ -87,22 +88,40 @@ test('no such certificate and someone else\'s certificate give the SAME answer (
 test('the campaign\'s printed clearance values govern, as they do after submission', async () => {
   await withService(async (check) => {
     // A campaign whose policy has no distinct no-record type: an officer reads every certificate.
-    const everyoneRead: OpenCampaignClearance = { kind: 'OPEN', values: { allowedCertificateCodes: [NO_RECORD, EXTRACT], noRecordCertificateCodes: [], validityDays: 90 } };
+    const everyoneRead: OpenCampaignClearance = { kind: 'OPEN', certificateRequired: true, values: { allowedCertificateCodes: [NO_RECORD, EXTRACT], noRecordCertificateCodes: [], validityDays: 90 } };
     assert.deepEqual(await check('P-CLEARANCE-VALID', numberOf('P-CLEARANCE-VALID'), { campaign: everyoneRead }), { kind: 'VERIFIED_CONTENT_REVIEW' });
     // A campaign that accepts only the no-record type refuses an extract.
-    const noRecordOnly: OpenCampaignClearance = { kind: 'OPEN', values: { allowedCertificateCodes: [NO_RECORD], noRecordCertificateCodes: [NO_RECORD], validityDays: 90 } };
+    const noRecordOnly: OpenCampaignClearance = { kind: 'OPEN', certificateRequired: true, values: { allowedCertificateCodes: [NO_RECORD], noRecordCertificateCodes: [NO_RECORD], validityDays: 90 } };
     assert.deepEqual(await check('P-CLEARANCE-CONVICTION', numberOf('P-CLEARANCE-CONVICTION'), { campaign: noRecordOnly }), { kind: 'WRONG_TYPE' });
   });
 });
 
-test('refusals come before the registry: malformed number, unknown or unverified applicant, closed campaign', async () => {
+test('refusals come before the registry: unknown or unverified applicant, closed campaign, malformed number', async () => {
   await withService(async (check, calls) => {
-    assert.deepEqual(await check('P-CLEARANCE-VALID', 'not a number'), { kind: 'MALFORMED' });
     assert.deepEqual(await check(null, numberOf('P-CLEARANCE-VALID')), { kind: 'APPLICANT_NOT_FOUND' });
     assert.deepEqual(await check('P-CLEARANCE-VALID', numberOf('P-CLEARANCE-VALID'), { status: 'PENDING' }), { kind: 'IDENTITY_NOT_VERIFIED' });
     assert.equal(calls.campaign, 0);
     assert.deepEqual(await check('P-CLEARANCE-VALID', numberOf('P-CLEARANCE-VALID'), { campaign: { kind: 'NOT_OPEN' } }), { kind: 'CAMPAIGN_NOT_OPEN' });
+    assert.deepEqual(await check('P-CLEARANCE-VALID', 'not a number'), { kind: 'MALFORMED' });
   });
+});
+
+test('asked without a number: only whether this campaign asks this category for a certificate', async () => {
+  await withService(async (check) => {
+    assert.deepEqual(await check('P-CLEARANCE-VALID', null), { kind: 'REQUIRED' });
+    const agencyCheck: OpenCampaignClearance = { kind: 'OPEN', certificateRequired: false, values: null };
+    assert.deepEqual(await check('P-CLEARANCE-VALID', null, { campaign: agencyCheck }), { kind: 'NOT_REQUIRED' });
+    // A number for a campaign that asks none is never sent to Irembo: an outage persona would otherwise throw.
+    assert.deepEqual(await check('P-CLEARANCE-503', numberOf('P-CLEARANCE-503'), { campaign: agencyCheck }), { kind: 'NOT_REQUIRED' });
+  });
+});
+
+test('certificate required: the campaign list when it is one, else the ground-truth table (as the checklist resolves it)', () => {
+  assert.equal(certificateRequired('BASIC_POLICE_COURSE', ['NATIONAL_ID', 'GOOD_CONDUCT_CERTIFICATE']), false);
+  assert.equal(certificateRequired('GENERAL_ENLISTMENT', ['NATIONAL_ID', 'NON_CONVICTION_CERTIFICATE']), true);
+  // Not a list of strings: the policy says nothing, the table governs.
+  assert.equal(certificateRequired('GENERAL_ENLISTMENT', 'NON_CONVICTION_CERTIFICATE'), certificateRequired('GENERAL_ENLISTMENT', undefined));
+  assert.equal(certificateRequired('GENERAL_ENLISTMENT', [1, 2]), certificateRequired('GENERAL_ENLISTMENT', null));
 });
 
 test('a registry outage is never an answer about the citizen: it throws', async () => {
@@ -120,7 +139,7 @@ test('a certificate Irembo says is no longer in force is NOT_VALID, and nothing 
   const service = new PrecheckClearanceCertificateService({
     gateway: { verify: async () => ({ status: 'FOUND', requestId: 'r', certificate: lapsed.certificate }) },
     identityReader: readerFor('P-CLEARANCE-VALID'),
-    campaignReader: { findOpenCampaignClearance: async () => ({ kind: 'OPEN', values: null }) },
+    campaignReader: { findOpenCampaignClearance: async () => ({ kind: 'OPEN', certificateRequired: true, values: null }) },
     policy: CONFIGURED,
     clock: () => REFERENCE,
   });
@@ -143,7 +162,7 @@ test('the campaign clearance block is read only in its exact shape', () => {
 });
 
 test('the wire: citizen answers are 200 with a closed code and nothing else', () => {
-  for (const kind of ['VERIFIED', 'VERIFIED_CONTENT_REVIEW', 'REVIEW_REQUIRED', 'MALFORMED', 'NOT_MATCHED', 'NOT_VALID', 'WRONG_TYPE', 'EXPIRED'] as const) {
+  for (const kind of ['REQUIRED', 'NOT_REQUIRED', 'VERIFIED', 'VERIFIED_CONTENT_REVIEW', 'REVIEW_REQUIRED', 'MALFORMED', 'NOT_MATCHED', 'NOT_VALID', 'WRONG_TYPE', 'EXPIRED'] as const) {
     assert.deepEqual(mapPrecheckOutcome({ kind }), { status: 200, body: { outcome: kind } });
   }
   assert.equal(mapPrecheckOutcome({ kind: 'CAMPAIGN_NOT_OPEN' }).status, 409);

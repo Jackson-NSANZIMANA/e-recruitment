@@ -82,12 +82,13 @@ export class HttpPrecheckGateway implements PrecheckGateway {
     }, EDUCATION_PRECHECK_OUTCOMES);
   }
 
-  clearance(input: PrecheckInput & { readonly clearanceCertificateNumber: string }): Promise<PrecheckResult<ClearancePrecheckOutcome>> {
+  clearance(input: PrecheckInput & { readonly clearanceCertificateNumber: string | null }): Promise<PrecheckResult<ClearancePrecheckOutcome>> {
     return this.#post(`${this.#opts.vettingBaseUrl}/v1/clearance/precheck`, 'background-vetting-service', {
       applicantId: input.applicantId,
       campaignCode: input.campaignCode,
       category: input.category,
-      clearanceCertificateNumber: input.clearanceCertificateNumber,
+      // Absent, not null, on the wire when the citizen asks only whether a certificate is required.
+      ...(input.clearanceCertificateNumber === null ? {} : { clearanceCertificateNumber: input.clearanceCertificateNumber }),
     }, CLEARANCE_PRECHECK_OUTCOMES);
   }
 

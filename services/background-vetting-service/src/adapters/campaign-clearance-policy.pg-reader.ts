@@ -8,7 +8,7 @@
 // ══════════════════════════════════════════════════════════════════
 
 import { sql } from '@usrp/shared-database';
-import { CATEGORY_TO_AGENCY, type ApplicationCategory } from '@usrp/shared-types';
+import { CATEGORY_TO_AGENCY, REQUIRED_DOCUMENTS, type ApplicationCategory } from '@usrp/shared-types';
 import type { CampaignClearancePolicyReader, CampaignClearanceValues, OpenCampaignClearance } from '../ports/campaign-clearance-policy.reader.js';
 
 const SYSTEM_ROLE = 'usrp_system_service';
@@ -33,6 +33,20 @@ export function readClearanceValues(block: unknown): CampaignClearanceValues | n
   return { allowedCertificateCodes: allowed, noRecordCertificateCodes: noRecord, validityDays: days };
 }
 
+const CERTIFICATE = 'NON_CONVICTION_CERTIFICATE';
+
+/**
+ * PURE. Does the category ask the citizen for a criminal-record certificate? The campaign's own list when it
+ * is a JSON array of strings, else the ground-truth table: the resolution application-service's checklist
+ * applies (resolveRequiredDocuments), so the wizard asks for a certificate exactly when the checklist will.
+ */
+export function certificateRequired(category: ApplicationCategory, policyRequired: unknown): boolean {
+  const list = Array.isArray(policyRequired) && policyRequired.every((v) => typeof v === 'string')
+    ? (policyRequired as readonly string[])
+    : ((REQUIRED_DOCUMENTS as Readonly<Record<string, readonly string[]>>)[category] ?? []);
+  return list.includes(CERTIFICATE);
+}
+
 export class PgCampaignClearancePolicyReader implements CampaignClearancePolicyReader {
   async findOpenCampaignClearance(campaignCode: string, category: ApplicationCategory): Promise<OpenCampaignClearance> {
     const agency = CATEGORY_TO_AGENCY.get(category);
@@ -40,8 +54,9 @@ export class PgCampaignClearancePolicyReader implements CampaignClearancePolicyR
     try {
       return await sql.begin(async (tx) => {
         await tx`SET LOCAL ROLE ${sql(SYSTEM_ROLE)}`;
-        const rows = await tx<{ block: unknown }[]>`
-          SELECT pv.policy_document -> ${category} -> 'v2' -> 'clearance' AS block
+        const rows = await tx<{ block: unknown; required: unknown }[]>`
+          SELECT pv.policy_document -> ${category} -> 'v2' -> 'clearance' AS block,
+                 pv.policy_document -> ${category} -> 'requiredDocumentTypes' AS required
           FROM public_core.recruitment_campaigns c
           LEFT JOIN public_core.campaign_policy_versions pv ON pv.id = c.current_policy_version_id
           WHERE c.public_code = ${campaignCode}
@@ -54,7 +69,7 @@ export class PgCampaignClearancePolicyReader implements CampaignClearancePolicyR
         `;
         const row = rows[0];
         if (row === undefined) return { kind: 'NOT_OPEN' };
-        return { kind: 'OPEN', values: readClearanceValues(row.block) };
+        return { kind: 'OPEN', certificateRequired: certificateRequired(category, row.required), values: readClearanceValues(row.block) };
       });
     } catch (cause) {
       throw new CampaignPolicyReadError('Could not read the campaign clearance policy.', { cause });

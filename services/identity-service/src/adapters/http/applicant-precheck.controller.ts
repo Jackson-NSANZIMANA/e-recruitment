@@ -2,7 +2,8 @@
 // identity-service — the apply wizard's checks BEFORE submission
 //
 //   POST /v1/applicants/me/precheck/education   { campaignCode, category, nesaIndexNumber }
-//   POST /v1/applicants/me/precheck/clearance   { campaignCode, category, clearanceCertificateNumber }
+//   POST /v1/applicants/me/precheck/clearance   { campaignCode, category, clearanceCertificateNumber? }
+//     (without the number: is a certificate required for this campaign and category?)
 //
 // SESSION-authenticated like every /me route: the subject is derived from the
 // opaque session, and a body naming an applicant is refused (an ignored
@@ -111,7 +112,10 @@ export function applicantPrecheckRoutes(service: ApplicantAuthService, gateway: 
         const applicantId = await authenticate(authHeader(ctx.headers['authorization']), service);
         const body = await ctx.json<PrecheckBody>();
         const { campaignCode, category } = common(body);
-        const clearanceCertificateNumber = reference(body.clearanceCertificateNumber, 'clearanceCertificateNumber');
+        const clearanceCertificateNumber =
+          body.clearanceCertificateNumber === undefined || body.clearanceCertificateNumber === null
+            ? null
+            : reference(body.clearanceCertificateNumber, 'clearanceCertificateNumber');
         if (gateway === null) return UNAVAILABLE;
         return guarded('clearance', () => gateway.clearance({ applicantId, campaignCode, category, clearanceCertificateNumber }));
       },

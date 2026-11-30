@@ -4,7 +4,8 @@
 //
 // The wizard asks for the IremboGov application number of the certificate and
 // shows, before Submit, whether Irembo vouches for it and whether it is the
-// applicant's. The checks are the authoritative ones
+// applicant's. Asked without a number, it says only whether the campaign asks
+// this category for a certificate at all (the agency record check asks none). The checks are the authoritative ones
 // (verify-clearance-certificate.service.ts): shape, the verified identity, the
 // registry lookup, then decideClearance (in force, bound to the applicant,
 // accepted type, issued within the validity window), with the clearance values
@@ -35,11 +36,19 @@ export interface PrecheckClearanceCommand {
   /** The PUBLIC code of the campaign chosen in the wizard (ADR-030). */
   readonly campaignCode: string;
   readonly category: ApplicationCategory;
-  /** As typed by the citizen; normalised and shape-checked here. */
-  readonly clearanceCertificateNumber: string;
+  /**
+   * As typed by the citizen; normalised and shape-checked here. null asks only whether a certificate is
+   * required for this campaign and category (REQUIRED / NOT_REQUIRED): the wizard asks that first, so it
+   * shows the step only when the checklist will ask for the certificate. Irembo is not called then.
+   */
+  readonly clearanceCertificateNumber: string | null;
 }
 
 export type PrecheckClearanceOutcome =
+  /** Asked without a number: this campaign asks this category for a criminal-record certificate. */
+  | { readonly kind: 'REQUIRED' }
+  /** This campaign asks this category for NO certificate (the agency checks its own records): nothing to give. */
+  | { readonly kind: 'NOT_REQUIRED' }
   /** Irembo vouches for it, it is theirs, of a no-record type, in the window: nothing for an officer to read. */
   | { readonly kind: 'VERIFIED' }
   /** Authentic, theirs, accepted, in the window; its type can carry convictions, so an officer reads it (ADR-048 §4). */
@@ -81,15 +90,18 @@ export class PrecheckClearanceCertificateService {
 
   /** Business answers are return values; a registry or store fault THROWS (ClearanceRegistryUnavailableError, read errors). */
   async precheck(command: PrecheckClearanceCommand): Promise<PrecheckClearanceOutcome> {
-    const number = parseClearanceNumber(command.clearanceCertificateNumber);
-    if (number === null) return { kind: 'MALFORMED' };
-
     const applicant = await this.deps.identityReader.findBindingSubjectById(command.applicantId);
     if (applicant === null) return { kind: 'APPLICANT_NOT_FOUND' };
     if (applicant.identityStatus !== 'VERIFIED') return { kind: 'IDENTITY_NOT_VERIFIED' };
 
     const campaign = await this.deps.campaignReader.findOpenCampaignClearance(command.campaignCode, command.category);
     if (campaign.kind === 'NOT_OPEN') return { kind: 'CAMPAIGN_NOT_OPEN' };
+    // A certificate this campaign does not ask for is never sent to Irembo, whatever was typed.
+    if (!campaign.certificateRequired) return { kind: 'NOT_REQUIRED' };
+    if (command.clearanceCertificateNumber === null) return { kind: 'REQUIRED' };
+
+    const number = parseClearanceNumber(command.clearanceCertificateNumber);
+    if (number === null) return { kind: 'MALFORMED' };
     const policy: ClearancePolicy =
       campaign.values === null
         ? this.deps.policy

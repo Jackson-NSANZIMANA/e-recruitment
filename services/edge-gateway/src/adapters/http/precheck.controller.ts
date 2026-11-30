@@ -2,7 +2,8 @@
 // edge-gateway — the apply wizard's checks BEFORE submission
 //
 //   POST /edge/v1/me/precheck/education   { campaignCode, category, nesaIndexNumber }
-//   POST /edge/v1/me/precheck/clearance   { campaignCode, category, clearanceCertificateNumber }
+//   POST /edge/v1/me/precheck/clearance   { campaignCode, category, clearanceCertificateNumber? }
+//     (without the number: does this campaign ask this category for a certificate at all?)
 //
 // The subject is the applicant session. identity-service derives it and asks
 // eligibility-service (the NESA index) or background-vetting-service (the Irembo
@@ -22,7 +23,7 @@ import { enforceRateLimit, sessionBucketKey } from './rate-limit.js';
 import { readJsonBody } from './validation.js';
 
 export const EDUCATION_PRECHECK_OUTCOMES: readonly string[] = ['PASSED', 'REVIEW_REQUIRED', 'RESULTS_NOT_PUBLISHED', 'NOT_MATCHED', 'REQUIREMENT_NOT_MET'];
-export const CLEARANCE_PRECHECK_OUTCOMES: readonly string[] = ['VERIFIED', 'VERIFIED_CONTENT_REVIEW', 'REVIEW_REQUIRED', 'MALFORMED', 'NOT_MATCHED', 'NOT_VALID', 'WRONG_TYPE', 'EXPIRED'];
+export const CLEARANCE_PRECHECK_OUTCOMES: readonly string[] = ['REQUIRED', 'NOT_REQUIRED', 'VERIFIED', 'VERIFIED_CONTENT_REVIEW', 'REVIEW_REQUIRED', 'MALFORMED', 'NOT_MATCHED', 'NOT_VALID', 'WRONG_TYPE', 'EXPIRED'];
 
 const CAMPAIGN_CODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_REFERENCE = 64;
@@ -76,7 +77,9 @@ function precheckHandler(
   return withApplicantSession(deps, operationId, async (ctx, session) => {
     const body = await readJsonBody(ctx);
     const { campaignCode, category } = requireCommon(body);
-    const reference = requireReference(body[referenceField], referenceField);
+    // The certificate check may be asked without a number (is one required?); the index check never is.
+    const optional = referenceField === 'clearanceCertificateNumber' && (body[referenceField] === undefined || body[referenceField] === null);
+    const reference = optional ? null : requireReference(body[referenceField], referenceField);
 
     await enforceRateLimit(deps.limiter, sessionBucketKey(session.sessionId, operationId), deps.config.rateLimits.applicantSubmitPerMinute);
 
@@ -84,7 +87,7 @@ function precheckHandler(
       operation,
       correlationId: ctx.correlationId,
       credential: session.upstreamCredential,
-      body: { campaignCode, category, [referenceField]: reference },
+      body: reference === null ? { campaignCode, category } : { campaignCode, category, [referenceField]: reference },
     });
     return projectPrecheckAnswer(upstream.status, upstream.body, outcomes, registry);
   });

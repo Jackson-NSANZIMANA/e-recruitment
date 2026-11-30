@@ -39,6 +39,12 @@ test('each check goes to its own sibling under the system token, with exactly th
   assert.deepEqual(seen[1]?.body, CLR);
 });
 
+test('asked without a number, the number is absent on the wire and the requirement answer crosses', async () => {
+  const seen: Seen[] = [];
+  assert.deepEqual(await gatewayFor(200, { outcome: 'NOT_REQUIRED' }, seen).clearance({ ...CLR, clearanceCertificateNumber: null }), { kind: 'ANSWER', outcome: 'NOT_REQUIRED' });
+  assert.equal('clearanceCertificateNumber' in (seen[0]?.body ?? {}), false);
+});
+
 test('an outcome outside the closed list, or extra fields, never reach the citizen', async () => {
   await assert.rejects(gatewayFor(200, { outcome: 'SCHOOL_NAME_IS_X' }).education(EDU), UpstreamUnavailableError);
   // A check's codes are not the other check's.

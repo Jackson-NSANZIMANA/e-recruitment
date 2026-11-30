@@ -115,5 +115,5 @@ export type {
 export { PrecheckClearanceCertificateService, kigaliToday } from './application/precheck-clearance-certificate.service.js';
 export type { PrecheckClearanceCommand, PrecheckClearanceOutcome, PrecheckClearanceDeps } from './application/precheck-clearance-certificate.service.js';
 export { CLEARANCE_PRECHECK_PATH, clearancePrecheckRoute, mapPrecheckOutcome } from './adapters/http/clearance-precheck.controller.js';
-export { PgCampaignClearancePolicyReader, CampaignPolicyReadError, readClearanceValues } from './adapters/campaign-clearance-policy.pg-reader.js';
+export { PgCampaignClearancePolicyReader, CampaignPolicyReadError, readClearanceValues, certificateRequired } from './adapters/campaign-clearance-policy.pg-reader.js';
 export type { CampaignClearancePolicyReader, CampaignClearanceValues, OpenCampaignClearance } from './ports/campaign-clearance-policy.reader.js';

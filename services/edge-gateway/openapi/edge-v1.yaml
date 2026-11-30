@@ -1334,7 +1334,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [campaignCode, category, clearanceCertificateNumber]
+              required: [campaignCode, category]
               additionalProperties: false
               properties:
                 campaignCode:
@@ -1345,7 +1345,10 @@ paths:
                 clearanceCertificateNumber:
                   type: string
                   maxLength: 64
-                  description: A letter, 12 digits and 4 letters or digits; spaces and hyphens are ignored.
+                  description: |
+                    A letter, 12 digits and 4 letters or digits; spaces and hyphens are ignored.
+                    Omitted: the answer is only whether this campaign asks this category for a
+                    certificate (REQUIRED or NOT_REQUIRED), and Irembo is not called.
       responses:
         '200':
           description: An answer the citizen can act on
@@ -1358,7 +1361,7 @@ paths:
                 properties:
                   outcome:
                     type: string
-                    enum: [VERIFIED, VERIFIED_CONTENT_REVIEW, REVIEW_REQUIRED, MALFORMED, NOT_MATCHED, NOT_VALID, WRONG_TYPE, EXPIRED]
+                    enum: [REQUIRED, NOT_REQUIRED, VERIFIED, VERIFIED_CONTENT_REVIEW, REVIEW_REQUIRED, MALFORMED, NOT_MATCHED, NOT_VALID, WRONG_TYPE, EXPIRED]
         '401':
           description: Unauthorized
         '409':

@@ -59,7 +59,9 @@ If NESA or Irembo cannot be asked (`NESA_UNAVAILABLE`, `IREMBO_UNAVAILABLE`), or
 
 ### 2.5 When the certificate check applies
 
-- **No certificate step:** if the campaign's required documents for the category do not include `NON_CONVICTION_CERTIFICATE` (RNP as printed, the agency record check of the ADR-033 amendment), the wizard shows no certificate step.
+- **Asked first, without a number:** `precheckMyClearance` without `clearanceCertificateNumber` answers only `REQUIRED` or `NOT_REQUIRED`, and Irembo is not called. The answer comes from the category's required documents, resolved as the document checklist resolves them: the campaign's `requiredDocumentTypes`, else the ground-truth table.
+- **No certificate step:** if those documents do not include `NON_CONVICTION_CERTIFICATE` (RNP as printed, the agency record check of the ADR-033 amendment), the answer is `NOT_REQUIRED` and the wizard shows no certificate step. A number given for such a campaign is never sent to Irembo.
+- **Not on the public page:** the public campaign summary deliberately never carries the document list (rls/0041), so the requirement is answered here, to the signed-in applicant, and not published.
 - **Certificate flow off:** background-vetting-service serves `/v1/clearance/precheck` only when the Irembo certificate flow is on (`CLEARANCE_MODE=IREMBO_CERTIFICATE`). Its absence answers `NOT_APPLICABLE`, and the wizard skips the step.
 
 ### 2.6 Configuration
