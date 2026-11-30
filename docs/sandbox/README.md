@@ -2,6 +2,8 @@
 
 The sandbox runs the whole recruitment life cycle on simulated registries that behave like the live ones (ADR-047), with the six real campaigns published from **campaign policy v2** (ADR-049). Everything in it is synthetic. A campaign here is never a Government of Rwanda recruitment.
 
+**New here? Follow the [end-to-end guide](end-to-end-guide.md)**: sign in, apply, receive the exam QR, and have it confirmed at the gate, with what to do when an applicant is stuck.
+
 ## One command
 
 ```bash
