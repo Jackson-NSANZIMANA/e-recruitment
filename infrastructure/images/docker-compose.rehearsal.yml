@@ -55,6 +55,8 @@ x-env: &env
   KAFKA_BROKERS: stack-kafka:9092
   IAM_BASE_URL: http://iam-service:4011
   APPLICATION_SERVICE_BASE_URL: http://application-service:4006
+  ELIGIBILITY_SERVICE_BASE_URL: http://eligibility-service:4002
+  BACKGROUND_VETTING_SERVICE_BASE_URL: http://background-vetting-service:4005
   SCHEDULING_SERVICE_BASE_URL: http://scheduling-service:4007
   IDENTITY_SERVICE_BASE_URL: http://identity-service:4001
   FIELD_SYNC_SERVICE_BASE_URL: http://field-sync-service:4009

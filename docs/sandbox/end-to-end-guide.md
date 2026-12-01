@@ -3,8 +3,8 @@
 This guide walks one applicant through the whole online phase in the sandbox:
 
 1. Sign in.
-2. Apply, and see the confirmation.
-3. Give the documents and certificate number the campaign asks for.
+2. Apply: the NESA index and (RDF, RCS) the Irembo certificate are checked **before** you submit. Then see the confirmation.
+3. Give the documents the campaign asks for.
 4. Receive the exam QR, on screen and by SMS.
 5. Have the QR confirmed at the venue gate by a screening officer.
 
@@ -70,8 +70,8 @@ When it finishes, `pnpm sandbox:full --status` should show every unit `✓ ready
 | App | Address |
 |---|---|
 | Applicant portal | `http://localhost:4930`, or `https://<lan-ip>:4930` |
-| Officer console | `http://localhost:4931` |
-| Field station | `http://localhost:4932` |
+| Officer console | `http://officer.localhost:4931` |
+| Field station | `http://station.localhost:4932` |
 
 On the network, each device trusts the sandbox CA once (`http://<lan-ip>:4930/usrp-sandbox-ca.crt`, compare the printed fingerprint).
 
@@ -208,17 +208,31 @@ jq -r 'select(.destinationMasked=="***45") | .body' .sandbox/sms/inbox.jsonl | t
 
 1. **Campaign:** press **Apply to this recruitment** on the rehearsal campaign. Its label starts `[REHEARSAL]` and its code is the persona file's `campaignCode`.
 2. **Recruitment category:** pick the applicant's `category`, then **Next**.
-3. **Education:** **NESA index number** (the persona's `nesaIndexNumber`; for a real person, their own), then **Next**.
-4. **Declaration:** read it, check the identity block (as recorded by NIDA, read-only), then **I agree**.
-5. **Review your application**, then **Submit application**.
+3. **Education:** type the **NESA index number** (the persona's `nesaIndexNumber`; for a real person, their own) and press **Check my results**. NESA is asked now, before you apply (ADR-055):
 
-**The confirmation:** a green **"Application received"** panel. It gives *"Your application code is RDF-00042. Keep it…"* and **What happens next**: the checks, the documents or certificate number, then the QR and the SMS. Below it are **Open my exam QR code**, **My documents** and the upload panel. Submitting the same application again shows **"Application already received"**, with the same code. The application is filed; the checks now run on their own.
+   | Answer | What happens |
+   |---|---|
+   | "NESA confirms these are your results, and they meet what this campaign asks for." | **Next** appears |
+   | "…an officer must look at them before they count" (partial name, malpractice, a division other than PASS) | **Next** appears; an officer reviews after submission |
+   | "NESA has not published these results yet" | **Next** appears; checked again after submission |
+   | "We could not find results for this number in your name" | **blocked**: the index is unknown or someone else's. Correct it |
+   | "…they do not meet what this campaign asks for in this category" | **blocked** |
+   | "We could not reach NESA right now" | **Next** appears; checked after submission |
+
+   In the sandbox the index is answered by the SDMS simulator, or by real SDMS for the one `SANDBOX_NESA_LIVE_INDEX` (section 2). An invented index is refused here.
+4. **Criminal record:** the campaign is asked whether it needs a certificate.
+   - **RNP as printed:** "This category does not ask you for a criminal-record certificate…" Press **Next**.
+   - **RDF and RCS:** type the certificate's **IremboGov application number** (a letter, 12 digits, then 4 letters or digits; for a synthetic applicant, `clearanceNumber`) and press **Verify with Irembo**. "Irembo confirms this certificate is yours and valid" (or, for NPPA's certificate, "…An officer will read what it says") shows **Next**. Not found, not yours, no longer valid, too old or the wrong type is **blocked**: correct the number or request a new certificate. "We could not reach Irembo right now" shows **Next**.
+5. **Declaration:** read it, check the identity block (as recorded by NIDA, read-only), then **I agree**. If the block says **"You are signed in as staff in this browser"**, this browser holds an officer session: sign out of the officer console, or use another browser or a private window (the sandbox serves the officer console on `officer.localhost` so this does not happen by accident).
+6. **Review your application:** it shows the NESA results and certificate as confirmed, "an officer will look at it", or "will be checked after you apply". Then **Submit application**.
+
+**The confirmation:** a green **"Application received"** panel. For RDF and RCS it also says **"Your certificate number was sent with your application"**: the number checked in step 4 is attached to the application, which starts the verification of record. It gives *"Your application code is RDF-00042. Keep it…"* and **What happens next**: the checks, the documents or certificate number, then the QR and the SMS. Below it are **Open my exam QR code**, **My documents** and the upload panel. Submitting the same application again shows **"Application already received"**, with the same code. The application is filed; the checks now run on their own.
 
 ### 5.3 Documents and the certificate number
 
 The documents step, and later **My applications → documents** (`/applications/<id>/documents`), list **only what this campaign asks for**.
 
-- **RDF and RCS: criminal-record certificate.** Type its **IremboGov application number** (a letter, 12 digits, then 4 letters or digits) and press **Send the number**. For a synthetic applicant use `clearanceNumber`. The page then follows the check:
+- **RDF and RCS: criminal-record certificate.** The number checked in the wizard was already attached. This page follows its verification, and takes a new number if one is needed later (for example after a certificate lapses): type it and press **Send the number**. The states:
 
   | State | What it means |
   |---|---|
@@ -348,8 +362,8 @@ grep -h 'sms_' .sandbox/logs/*.log | tail -5
 - [ ] `pnpm sandbox:full --status`: every unit `✓ ready`; campaigns staged today
 - [ ] Persona chosen from `.sandbox/personas/` (or a consented real identity meeting section 4)
 - [ ] Signed in: ID number and date of birth, phone, code
-- [ ] Applied: campaign, category, NESA index, declaration, **Submit application**: **"Application received"**, with the application code written down
-- [ ] RDF/RCS: certificate number sent, state is verified or "an officer will read"
+- [ ] Applied: campaign, category, NESA index **checked** ("NESA confirms…"), certificate **verified with Irembo** (RDF/RCS), declaration, **Submit application**: **"Application received"**, with the application code written down
+- [ ] RDF/RCS: "Your certificate number was sent with your application"; documents page state is verified or "an officer will read"
 - [ ] `where-is-my-qr.sql` shows **QR issued** for the processing code
 - [ ] Portal: **"Your exam QR code is ready"**, downloaded or printed; SMS invitation received
 - [ ] Field station gate on the exam day: QR scanned, card ID typed, **ADMITTED**

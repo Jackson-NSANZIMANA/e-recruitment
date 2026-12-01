@@ -43,7 +43,7 @@
 # output directory and keeps no build stamp of its own. The bundles are the apps' ordinary dist/ folders and
 # Turbo's cache decides what is rebuilt (sources, workspace packages, lockfile and every VITE_* variable are
 # in its hash). Build time and serve time get different VITE_EDGE_URLs, on purpose:
-#   build    the app's OWN origin (http://localhost:4930 ...), baked into the bundle as the browser's API
+#   build    the app's OWN origin (http://localhost:4930, http://officer.localhost:4931 ...), baked into the bundle as the browser's API
 #            origin, so every /edge request is same-origin
 #   preview  the real edge (:4921), read by the app's vite.config.ts as the /edge proxy target
 #
@@ -391,7 +391,13 @@ say "frontend dependencies ($UI)"
 anchor="$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).QR_INVITATION_PUBLIC_KEY_B64 ?? '')" "$STATE/secrets.json" 2>/dev/null)"
 force=""; [ "$REBUILD" = 1 ] && force="--force"
 # The origin each app is built for: where the browser loads it. --lan bakes the https LAN address.
-app_origin() { if [ "$LAN" = 1 ] && on_lan "$1"; then printf 'https://%s:%s' "$LAN_IP" "$1"; else printf 'http://localhost:%s' "$1"; fi; }
+# On loopback each app gets its OWN hostname. Cookies are scoped by host, not by port, and every edge
+# session uses one cookie name: on one hostname, signing in to the officer console in the same browser
+# replaces the citizen's session, and the portal's calls then arrive as an officer (EDGE_WRONG_SESSION_KIND).
+# Production serves each app on its own host; `*.localhost` is that here (browsers resolve it to this
+# machine, RFC 6761, and Vite allows it).
+loopback_host() { case "$1" in 4931) printf 'officer.localhost' ;; 4932) printf 'station.localhost' ;; *) printf 'localhost' ;; esac; }
+app_origin() { if [ "$LAN" = 1 ] && on_lan "$1"; then printf 'https://%s:%s' "$LAN_IP" "$1"; else printf 'http://%s:%s' "$(loopback_host "$1")" "$1"; fi; }
 # The TLS front shares the app ports (LAN address vs loopback); it is restarted after the previews below, so
 # a preview that has to be started again never finds its port held by it.
 stop_recorded web-tls
@@ -503,6 +509,7 @@ cat <<EOF
                                              station staff reh.<agency>.gate.*, reh.<agency>.reviewer, reh.<agency>.supervisor: RehearsalStaff#2026
   field station      $(app_origin 4932)
   edge               $EDGE     simulators :4900 (behaviour switch: header x-usrp-sandbox-behaviour)
+  one browser        each app has its own hostname, so a citizen and an officer can be signed in side by side$( [ "$LAN" = 1 ] && [ "${#LAN_APPS[@]}" -gt 1 ] && printf '\n                     EXCEPT the apps sharing https://%s: sign in to them in separate browsers (or one in a private window)' "$LAN_IP")
   logs               $LOGS     guide: docs/sandbox/README.md
   stop               pnpm sandbox:full --down
 EOF

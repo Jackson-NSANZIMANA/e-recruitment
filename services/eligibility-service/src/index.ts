@@ -15,6 +15,7 @@ import { NesaSdmsGateway } from './adapters/nesa.sdms-gateway.js';
 import { HttpNesaSdmsTransport } from './adapters/nesa.sdms-transport.js';
 import { HecHttpGateway } from './adapters/hec.http-gateway.js';
 import { EvaluateAgeEligibilityService } from './application/evaluate-age-eligibility.service.js';
+import { PrecheckNesaEducationService } from './application/precheck-nesa-education.service.js';
 import { VerifyNesaEducationService } from './application/verify-nesa-education.service.js';
 import { VerifyHecEducationService } from './application/verify-hec-education.service.js';
 import type { EligibilityServiceConfig } from './config.js';
@@ -24,6 +25,8 @@ export interface EligibilityServices {
   readonly age: EvaluateAgeEligibilityService;
   readonly education: VerifyNesaEducationService;
   readonly degree: VerifyHecEducationService;
+  /** The NESA check before submission: same rules, records nothing. */
+  readonly educationPrecheck: PrecheckNesaEducationService;
 }
 
 /** Assemble the eligibility use cases from config + a chosen event transport. */
@@ -45,12 +48,16 @@ export function createEligibilityService(
     age: new EvaluateAgeEligibilityService({ identityReader, eventBus, policyReader }),
     education: new VerifyNesaEducationService({ identityReader, nesaGateway, eventBus, policyReader }),
     degree: new VerifyHecEducationService({ identityReader, hecGateway, eventBus, policyReader }),
+    educationPrecheck: new PrecheckNesaEducationService({ identityReader, nesaGateway, policyReader }),
   };
 }
 
 // ── Re-exports ────────────────────────────────────────────────────
 export { AGE_CHECK_PATH, ageEligibilityRoute } from './adapters/http/eligibility.controller.js';
 export { EDUCATION_CHECK_PATH, educationCheckRoute } from './adapters/http/education.controller.js';
+export { EDUCATION_PRECHECK_PATH, educationPrecheckRoute } from './adapters/http/education-precheck.controller.js';
+export { PrecheckNesaEducationService } from './application/precheck-nesa-education.service.js';
+export type { PrecheckNesaEducationCommand, PrecheckNesaEducationOutcome } from './application/precheck-nesa-education.service.js';
 export { DEGREE_CHECK_PATH, degreeCheckRoute } from './adapters/http/degree.controller.js';
 export {
   ELIGIBILITY_CONSUMER_GROUP,

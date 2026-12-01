@@ -17,6 +17,12 @@ import test from 'node:test';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const FULL = join(ROOT, 'infrastructure/sandbox/full.sh');
 const APPS = { 'applicant-portal': 4930, 'officer-console': 4931, 'field-station': 4932 };
+// Each app has its OWN loopback hostname: cookies ignore ports, so one hostname would let the officer
+// console's session replace the citizen's in the same browser (EDGE_WRONG_SESSION_KIND).
+const HOSTS = { 'applicant-portal': 'localhost', 'officer-console': 'officer.localhost', 'field-station': 'station.localhost' };
+const ORIGIN = (app) => `http://${HOSTS[app]}:${APPS[app]}`;
+// The stub's build hash is derived from the origin; --status prints its first 8 characters.
+const SHORT = (app) => `h-${ORIGIN(app).replace(/[^a-z0-9]/g, '')}`.slice(0, 8);
 
 const STUBS = {
   pnpm: `#!/usr/bin/env bash
@@ -157,10 +163,11 @@ test('each app is built by the frontend workspace build, filtered to the app and
     const call = builds.find((c) => c.includes(`--filter=@usrp/${app}...`));
     assert.ok(call, `no build for ${app}`);
     assert.match(call, /\|run build --filter=@usrp\/[a-z-]+\.\.\. --ui=stream --no-daemon\|/, 'no --force without --rebuild');
-    assert.ok(call.includes(`|EDGE=http://localhost:${port}|`), `${app} is built for its own origin, not the edge: ${call}`);
-    assert.ok(call.includes('|SANDBOX=1|FIELD=http://localhost:4932|ANCHOR=cHVibGljLWtleQ=='), call);
+    assert.ok(call.includes(`|EDGE=${ORIGIN(app)}|`), `${app} is built for its own origin, not the edge (port ${String(port)}): ${call}`);
+    assert.ok(call.includes(`|SANDBOX=1|FIELD=${ORIGIN('field-station')}|ANCHOR=cHVibGljLWtleQ==`), call);
     assert.ok(existsSync(join(fx.ui, 'apps', app, 'dist/index.html')));
   }
+  assert.equal(new Set(Object.values(HOSTS)).size, 3, 'three apps, three hostnames: no shared cookie jar');
   assert.equal(existsSync(join(fx.repo, '.sandbox/web')), false, 'no bundle directory in the backend');
   assert.ok(uiCalls(fx, calls, '|install --frozen-lockfile').length === 1, 'the frontend install runs from the frontend root');
 });
@@ -191,7 +198,7 @@ test('a second start asks turbo for each hash and keeps a preview that serves ex
   assert.equal(uiCalls(fx, calls, '|run build').length, 0, 'nothing to build: same hash, same dist/index.html');
   assert.equal(calls.filter((c) => c.includes('|run preview')).length, 0);
   assert.deepEqual(Object.keys(APPS).map((app) => pidOf(fx, app)), pids);
-  for (const app of Object.keys(APPS)) assert.match(out, new RegExp(`${app}: serving build h-httplo, current`));
+  for (const app of Object.keys(APPS)) assert.match(out, new RegExp(`${app}: serving build ${SHORT(app)}, current`));
 });
 
 test('a source change rebuilds only that app, with its preview stopped first and started again', (t) => {
@@ -220,7 +227,7 @@ test('a dist/ rewritten outside the sandbox (a developer build) is rebuilt, not 
   const { status, calls } = run(fx);
   assert.equal(status, 0);
   assert.equal(uiCalls(fx, calls, '|run build').filter((c) => c.includes('field-station')).length, 1);
-  assert.match(run(fx, ['--status']).out, /field-station :4932 +✓ serving build h-httplo, current/);
+  assert.match(run(fx, ['--status']).out, new RegExp(`field-station :4932 +✓ serving build ${SHORT('field-station')}, current`));
 });
 
 test('--status says when the sources have moved on from what is served', (t) => {
@@ -228,8 +235,8 @@ test('--status says when the sources have moved on from what is served', (t) => 
   assert.equal(run(fx).status, 0);
   writeFileSync(join(fx.state, 'hash-applicant-portal'), 'newer-source');
   const { out } = run(fx, ['--status']);
-  assert.match(out, /applicant-portal :4930 +⚠ serving build h-httplo; the sources now build newer-so/);
-  assert.match(out, /officer-console :4931 +✓ serving build h-httplo/);
+  assert.match(out, new RegExp(`applicant-portal :4930 +⚠ serving build ${SHORT('applicant-portal')}; the sources now build newer-so`));
+  assert.match(out, new RegExp(`officer-console :4931 +✓ serving build ${SHORT('officer-console')}`));
 });
 
 test('a server answering on the port is not ours just because a PID file exists', (t) => {
@@ -423,7 +430,7 @@ test('a later start without --lan stops the HTTPS front and builds for localhost
   assert.equal(status, 0, out);
   assert.equal(existsSync(join(fx.repo, '.sandbox/pids/web-tls')), false);
   assert.equal(calls.filter((c) => c.startsWith('TLS|')).length, 0);
-  assert.ok(uiCalls(fx, calls, '|run build').every((c) => /\|EDGE=http:\/\/localhost:493[0-2]\|/.test(c)));
+  assert.ok(uiCalls(fx, calls, '|run build').every((c) => /\|EDGE=http:\/\/(localhost|officer\.localhost|station\.localhost):493[0-2]\|/.test(c)));
   assert.equal(gone(pid), true, 'the HTTPS front is stopped');
   assert.equal(run(fx, ['--lan'], { SANDBOX_LAN_ADDRESS: LAN_IP }).status, 0);
   const again = Number(readFileSync(join(fx.repo, '.sandbox/pids/web-tls'), 'utf8'));

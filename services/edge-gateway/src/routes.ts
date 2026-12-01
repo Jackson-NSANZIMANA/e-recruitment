@@ -61,6 +61,7 @@ import {
 import { verifyIdentityHandler } from './adapters/http/identity.controller.js';
 import { admitAtGateHandler } from './adapters/http/gate-admission.controller.js';
 import { getMyIdentityHandler } from './adapters/http/identity-read.controller.js';
+import { precheckMyClearanceHandler, precheckMyEducationHandler } from './adapters/http/precheck.controller.js';
 import { getMyExamInvitationHandler } from './adapters/http/exam-invitation.controller.js';
 import {
   getDocumentChecklistHandler,
@@ -169,6 +170,8 @@ export function edgeHandlers(deps: EdgeDeps): Record<EdgeOperationId, RouteHandl
     uploadMyDocument: uploadMyDocumentHandler(deps),
     withdrawMyApplication: withdrawMyApplicationHandler(deps),
     attachMyClearanceCertificate: attachMyClearanceCertificateHandler(deps),
+    precheckMyEducation: precheckMyEducationHandler(deps),
+    precheckMyClearance: precheckMyClearanceHandler(deps),
     getMyErasureRequest: getMyErasureRequestHandler(deps),
     fileMyErasureRequest: fileMyErasureRequestHandler(deps),
 

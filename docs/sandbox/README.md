@@ -34,7 +34,7 @@ A preview is stopped before its `dist/` is rebuilt and started again only on suc
 
 ## The whole system on your network (HTTPS)
 
-`pnpm sandbox:full` runs everything on this machine and serves the three apps on `http://localhost:4930` (applicant portal), `:4931` (officer console) and `:4932` (Field Station). To open them from a phone, a tablet or another laptop on the same Wi-Fi or LAN:
+`pnpm sandbox:full` runs everything on this machine and serves the three apps on `http://localhost:4930` (applicant portal), `http://officer.localhost:4931` (officer console) and `http://station.localhost:4932` (Field Station). Each app has its own hostname because cookies ignore ports and every edge session uses one cookie name: on a single hostname, signing in to the officer console replaces the citizen's session in that browser, and the portal's calls are then refused as an officer's (`EDGE_WRONG_SESSION_KIND` in the edge log). Production serves each app on its own host too. To open them from a phone, a tablet or another laptop on the same Wi-Fi or LAN:
 
 ```bash
 pnpm sandbox:full --lan                                   # or SANDBOX_EXPOSE_LAN=1 pnpm sandbox:full
